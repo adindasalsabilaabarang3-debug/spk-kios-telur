@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import functools
 from datetime import datetime
+from html import escape
 from zoneinfo import ZoneInfo
 
 import bcrypt
@@ -25,18 +26,90 @@ st.set_page_config(page_title="SPK Kios Telur Kartini", page_icon="🥚", layout
 st.markdown(
     """
 <style>
-  .block-container { padding-top: 2rem; max-width: 1200px; }
+  header[data-testid="stHeader"] { display:none; }
+  .block-container { padding-top: 1rem; padding-bottom: 3rem; max-width: 1100px; }
   h1, h2, h3 { color: #7A3A10; }
+  h1 { font-size: 1.9rem !important; line-height: 1.2 !important; }
+  h3 { font-size: 1.25rem !important; padding: .2rem 0 .3rem !important; }
+
+  /* Label langkah & kotak hasil */
   .langkah { display:inline-block; background:#F2A900; color:#2B2118; font-weight:700;
              font-size:11px; letter-spacing:.06em; padding:3px 10px; border-radius:999px; }
   .hasil { background:linear-gradient(135deg,#A4511A,#7A3A10); color:#fff; border-radius:12px;
-           padding:18px 20px; margin:8px 0 16px; border-bottom:4px solid #F2A900; }
-  .hasil .lbl { font-size:13px; opacity:.85; }
-  .hasil .nil { font-size:22px; font-weight:700; margin:2px 0 6px; }
+           padding:16px 18px; margin:6px 0 14px; border-bottom:4px solid #F2A900; font-size:14px; }
+  .hasil .lbl { font-size:12px; opacity:.85; }
+  .hasil .nil { font-size:20px; font-weight:700; margin:2px 0 6px; line-height:1.25; }
   .hasil ul { margin:8px 0 0 18px; padding:0; }
+
+  /* Kartu statistik ringkas */
+  .stat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin:4px 0 16px; }
+  .stat { background:#fff; border:1px solid #EADFCB; border-radius:10px; padding:12px 14px; }
+  .stat .lbl { font-size:12px; color:#6E6258; }
+  .stat .nil { font-size:22px; font-weight:700; color:#7A3A10; line-height:1.3; }
+  .stat .ket { font-size:12px; color:#6E6258; }
+
+  /* Tabel ringkas yang bisa digeser */
+  .tbl { overflow-x:auto; -webkit-overflow-scrolling:touch; border:1px solid #EADFCB;
+         border-radius:8px; margin:6px 0 12px; background:#fff; }
+  .tbl table { border-collapse:collapse; width:100%; font-size:13px; margin:0; border:none; }
+  .tbl th, .tbl td { padding:7px 10px; border:none; border-bottom:1px solid #F1E8D8;
+                     white-space:nowrap; text-align:right; vertical-align:top; }
+  .tbl th { background:#FFF4D6; color:#7A3A10; font-weight:600; font-size:12px; text-align:center; }
+  .tbl td.kiri, .tbl th.kiri { text-align:left; }
+  .tbl td.bungkus { white-space:normal; min-width:160px; }
+  .tbl tr:last-child td { border-bottom:none; }
+  .tbl th:first-child, .tbl td:first-child { position:sticky; left:0; background:#FFFBF0;
+                                              text-align:left; font-weight:600; z-index:1; }
+  .tbl th:first-child { background:#FFF4D6; }
+  .tbl td.sorot { background:#FFF4D6; font-weight:700; }
+  .tbl tr.pembagi td { background:#F2A900 !important; font-weight:700; color:#2B2118; }
+  .tbl tr.terbaik td { background:#E8F5E9 !important; font-weight:700; }
+  .tbl small { display:block; color:#8a7d70; font-size:11px; }
+  .bar { height:7px; background:#F1E8D8; border-radius:99px; min-width:70px; margin-top:4px; }
+  .bar span { display:block; height:100%; background:#F2A900; border-radius:99px; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:99px; font-size:11px; font-weight:600; }
+  .badge.ramai { background:#FDECEA; color:#C62828; }
+  .badge.sunyi { background:#E3F2FD; color:#1565C0; }
+  .badge.ok { background:#E8F5E9; color:#2E7D32; }
+  .badge.salah { background:#FDECEA; color:#C62828; }
+
+  /* Menu atas */
+  .st-key-nav { position:sticky; top:0; z-index:20; background:#FFFBF0;
+                padding:4px 0 6px; border-bottom:2px solid #F2A900; margin-bottom:6px; }
+  .st-key-nav [data-testid="stHorizontalBlock"] { flex-wrap:nowrap !important; gap:4px !important; }
+  .st-key-nav [data-testid="stColumn"] { min-width:0 !important; width:auto !important; flex:1 1 0 !important; }
+  .st-key-nav [data-testid="stPageLink"] a, .st-key-nav button {
+      justify-content:center; padding:4px 2px !important; min-height:2.2rem; width:100%;
+      border:1px solid #EADFCB; background:#fff; border-radius:8px; }
+  .st-key-nav [data-testid="stElementContainer"], .st-key-nav [data-testid="stPageLink"],
+  .st-key-nav [data-testid="stPageLink"] > div, .st-key-nav [data-testid="stPageLink-NavLink"] {
+      width:100% !important; max-width:none !important; }
+  .st-key-nav [data-testid="stPageLink-NavLink"] { display:flex; justify-content:center; }
+  .st-key-nav [class*="_on"] [data-testid="stPageLink"] a { background:#F2A900; border-color:#F2A900; }
+  .st-key-nav [class*="_on"] [data-testid="stPageLink"] p { font-weight:700; color:#2B2118; }
+  .st-key-nav [data-testid="stPageLink"] p, .st-key-nav button p { font-size:13px !important; white-space:nowrap; }
+  .nav-user { font-size:12px; color:#6E6258; margin:0 0 2px; }
+
+  /* Input bobot tetap berjejer di HP */
+  .st-key-bobot [data-testid="stHorizontalBlock"] { flex-wrap:wrap !important; gap:8px !important; }
+  .st-key-bobot [data-testid="stColumn"] { min-width:calc(33% - 8px) !important; flex:1 1 calc(33% - 8px) !important; }
+
+  .katex-display { overflow-x:auto; overflow-y:hidden; padding:2px 0; }
+
   @media (max-width: 640px) {
-    .block-container { padding-left: .8rem; padding-right: .8rem; }
-    h1 { font-size: 1.5rem !important; }
+    .block-container { padding-left:.7rem; padding-right:.7rem; padding-top:.6rem; }
+    h1 { font-size:1.35rem !important; }
+    h3 { font-size:1.05rem !important; }
+    .stat-grid { grid-template-columns:1fr 1fr; gap:8px; }
+    .stat { padding:10px 11px; }
+    .stat .nil { font-size:17px; }
+    .stat.lebar { grid-column:1 / -1; }
+    .tbl table { font-size:12px; }
+    .tbl th, .tbl td { padding:6px 8px; }
+    .hasil .nil { font-size:17px; }
+    .katex { font-size:1em !important; }
+    [data-testid="stVerticalBlockBorderWrapper"] > div { padding:12px !important; }
+    .st-key-nav [data-testid="stPageLink"] p, .st-key-nav button p { font-size:12px !important; }
   }
 </style>
 """,
@@ -73,12 +146,57 @@ def tampil_flash() -> None:
         (st.success if jenis == "sukses" else st.error)(pesan)
 
 
+def html(teks: str) -> None:
+    st.markdown(teks, unsafe_allow_html=True)
+
+
 def label_langkah(teks: str) -> None:
-    st.markdown(f'<span class="langkah">{teks}</span>', unsafe_allow_html=True)
+    html(f'<span class="langkah">{escape(teks)}</span>')
 
 
-def tabel(df: pd.DataFrame, **kw) -> None:
-    st.dataframe(df, hide_index=True, use_container_width=True, **kw)
+class H(str):
+    """Isi sel yang sudah berupa HTML (tidak di-escape)."""
+
+
+def _sel(v) -> str:
+    return v if isinstance(v, H) else escape("" if v is None else str(v))
+
+
+def tabel(kolom: list, baris: list[list], kiri: set[int] | None = None, sorot: set | None = None,
+          kelas_baris: dict | None = None, bungkus: set[int] | None = None) -> None:
+    """Tabel HTML ringkas: bisa digeser ke samping, kolom pertama tetap terlihat."""
+    kiri, sorot, kelas_baris, bungkus = kiri or set(), sorot or set(), kelas_baris or {}, bungkus or set()
+
+    def kls(i, j=None):
+        c = []
+        if i in kiri:
+            c.append("kiri")
+        if i in bungkus:
+            c.append("bungkus")
+        if j is not None and (j, i) in sorot:
+            c.append("sorot")
+        return f' class="{" ".join(c)}"' if c else ""
+
+    kepala = "".join(f"<th{kls(i)}>{_sel(k)}</th>" for i, k in enumerate(kolom))
+    isi = "".join(
+        f'<tr class="{kelas_baris.get(j, "")}">' + "".join(f"<td{kls(i, j)}>{_sel(v)}</td>" for i, v in enumerate(b)) + "</tr>"
+        for j, b in enumerate(baris)
+    )
+    html(f'<div class="tbl"><table><thead><tr>{kepala}</tr></thead><tbody>{isi}</tbody></table></div>')
+
+
+def bar(rasio: float, teks: str = "") -> H:
+    lebar = max(0.0, min(100.0, rasio * 100))
+    return H(f'{escape(teks)}<div class="bar"><span style="width:{lebar:.1f}%"></span></div>')
+
+
+def badge(kelas: str) -> H:
+    return H(f'<span class="badge {"ramai" if "Cepat" in kelas else "sunyi"}">{escape(kelas)}</span>')
+
+
+def stat(label: str, nilai: str, ket: str = "", lebar: bool = False) -> str:
+    return (f'<div class="stat{" lebar" if lebar else ""}"><div class="lbl">{escape(label)}</div>'
+            f'<div class="nil">{escape(nilai)}</div><div class="ket">{escape(ket)}</div></div>')
 
 
 # ----------------------------------------------------------------------
@@ -128,19 +246,19 @@ def halaman_dashboard() -> None:
         "SELECT COALESCE(SUM(nilai_kerugian), 0) FROM telur_rusak WHERE tanggal >= ?", (awal_bulan,)
     )[0]
 
-    k1, k2, k3 = st.columns(3)
-    with k1:
-        st.metric("Pemasok telur ayam terbaik (SAW)", terbaik["kode_alternatif"] if terbaik else "-")
-        st.caption(
+    html(
+        '<div class="stat-grid">'
+        + stat(
+            "Pemasok terbaik (SAW)",
+            terbaik["kode_alternatif"] if terbaik else "-",
             f"{terbaik['nama_pemasok']} · V = {angka(saw['skor'][terbaik['id_pemasok']])}"
-            if terbaik else "Periksa bobot & nilai pemasok"
+            if terbaik else "Periksa bobot & nilai pemasok",
+            lebar=True,
         )
-    with k2:
-        st.metric("Data latih Naive Bayes", f"{jumlah_data} baris")
-        st.page_link(HAL_NB, label="Buat prediksi jadwal restok →")
-    with k3:
-        st.metric("Kerugian telur rusak bulan ini", rupiah(kerugian))
-        st.caption("Pecah, retak, dan busuk yang tercatat")
+        + stat("Data latih Naive Bayes", f"{jumlah_data} baris", "Dasar prediksi restok")
+        + stat("Kerugian rusak bulan ini", rupiah(kerugian), "Pecah, retak, busuk")
+        + "</div>"
+    )
 
     st.subheader("Stok Saat Ini")
     baris = []
@@ -149,19 +267,13 @@ def halaman_dashboard() -> None:
         isi = s["isi_per_kemasan"]
         kemasan, sisa = divmod(s["stok_saat_ini"], isi)
         stok = f"{kemasan} {s['satuan_kemasan']}" + (f" + {sisa} {s['satuan_dasar']}" if sisa else "")
-        baris.append({
-            "Jenis Telur": s["nama_jenis"],
-            "Stok": stok,
-            "Kapasitas": f"{s['kapasitas_standar'] // isi} {s['satuan_kemasan']}",
-            "Persentase": min(100.0, round(rasio * 100, 1)),
-            "Kategori X3": nb_kategori_stok(rasio),
-        })
-    tabel(
-        pd.DataFrame(baris),
-        column_config={
-            "Persentase": st.column_config.ProgressColumn("Persentase", format="%.1f%%", min_value=0, max_value=100)
-        },
-    )
+        baris.append([
+            s["nama_jenis"].replace("Telur ", ""),
+            H(f"{escape(stok)}<small>dari {s['kapasitas_standar'] // isi} {escape(s['satuan_kemasan'])}</small>"),
+            H(f"{persen(rasio, 1)} · <b>{nb_kategori_stok(rasio)}</b>"
+              f'<div class="bar"><span style="width:{min(100.0, rasio * 100):.1f}%"></span></div>'),
+        ])
+    tabel(["Jenis Telur", "Stok", "Isi · Kategori X3"], baris)
 
     c1, c2 = st.columns(2)
     with c1, st.container(border=True):
@@ -185,7 +297,7 @@ def halaman_saw() -> None:
     saw = saw_hitung(kriteria, alternatif, nilai)
     kode = [k["kode_kriteria"] for k in kriteria]
 
-    st.title("Pemilihan Pemasok Telur Ayam — Metode SAW")
+    st.title("Pemilihan Pemasok — SAW")
     st.caption(
         f"Simple Additive Weighting untuk memeringkat {len(alternatif)} agen telur ayam di Manado "
         f"berdasarkan {len(kriteria)} kriteria."
@@ -196,25 +308,24 @@ def halaman_saw() -> None:
     if saw["peringkat"]:
         id_terbaik = next(i for i, r in saw["peringkat"].items() if r == 1)
         t = next(a for a in alternatif if a["id_pemasok"] == id_terbaik)
-        st.markdown(
+        html(
             f'<div class="hasil"><div class="lbl">Rekomendasi pemasok terbaik</div>'
-            f'<div class="nil">{t["kode_alternatif"]} — {t["nama_pemasok"]}</div>'
+            f'<div class="nil">{escape(t["kode_alternatif"])} — {escape(t["nama_pemasok"])}</div>'
             f'Nilai preferensi (V) = <b>{angka(saw["skor"][id_terbaik])}</b>, '
-            f'peringkat 1 dari {len(alternatif)} pemasok.</div>',
-            unsafe_allow_html=True,
+            f'peringkat 1 dari {len(alternatif)} pemasok.</div>'
         )
 
     # ---------- TABEL AWAL ----------
     with st.container(border=True):
         label_langkah("TABEL AWAL")
         st.subheader("Matriks Keputusan (X)")
-        st.caption("Nilai mentah setiap alternatif (A) terhadap setiap kriteria (C).")
+        st.caption("Nilai mentah setiap alternatif (A) terhadap setiap kriteria (C). Geser tabel ke samping bila perlu.")
 
         mode_ubah = is_pemilik() and st.toggle("Ubah nilai pemasok", key="saw_ubah")
         if mode_ubah:
             df = pd.DataFrame(
                 [
-                    {"Alternatif": a["kode_alternatif"], "Nama Pemasok": a["nama_pemasok"],
+                    {"Alt": a["kode_alternatif"],
                      **{k["kode_kriteria"]: nilai.get(a["id_pemasok"], {}).get(k["id_kriteria"]) for k in kriteria}}
                     for a in alternatif
                 ]
@@ -223,11 +334,11 @@ def halaman_saw() -> None:
                 df,
                 hide_index=True,
                 use_container_width=True,
-                disabled=["Alternatif", "Nama Pemasok"],
+                disabled=["Alt"],
                 column_config={c: st.column_config.NumberColumn(c, min_value=0.01, format="%g") for c in kode},
                 key="editor_nilai",
             )
-            if st.button("Simpan nilai & hitung ulang", type="primary"):
+            if st.button("Simpan nilai & hitung ulang", type="primary", use_container_width=True):
                 daftar = []
                 for i, a in enumerate(alternatif):
                     for k in kriteria:
@@ -245,19 +356,28 @@ def halaman_saw() -> None:
                 st.session_state["saw_ubah"] = False
                 st.rerun()
         else:
-            tabel(pd.DataFrame([
-                {"Alternatif": a["kode_alternatif"], "Nama Pemasok": a["nama_pemasok"],
-                 **{k["kode_kriteria"]: (angka_ringkas(x) if (x := nilai.get(a["id_pemasok"], {}).get(k["id_kriteria"])) is not None else "kosong")
-                    for k in kriteria}}
-                for a in alternatif
-            ]))
+            tabel(
+                ["Alt"] + kode,
+                [
+                    [a["kode_alternatif"]]
+                    + [angka_ringkas(x) if (x := nilai.get(a["id_pemasok"], {}).get(k["id_kriteria"])) is not None
+                       else H('<span class="badge salah">kosong</span>') for k in kriteria]
+                    for a in alternatif
+                ],
+            )
+
+        st.markdown("**Nama Pemasok**")
+        tabel(["Alt", "Nama Pemasok"], [[a["kode_alternatif"], a["nama_pemasok"]] for a in alternatif], kiri={1})
 
         st.markdown("**Keterangan Kriteria**")
-        tabel(pd.DataFrame([
-            {"Kode": k["kode_kriteria"], "Kriteria": k["nama_kriteria"], "Satuan": k["satuan"] or "-",
-             "Sifat": k["sifat"].capitalize()}
-            for k in kriteria
-        ]))
+        tabel(
+            ["Kode", "Kriteria", "Sifat"],
+            [[k["kode_kriteria"],
+              H(f"{escape(k['nama_kriteria'])}<small>Satuan: {escape(k['satuan'] or '-')}</small>"),
+              H(f'<span class="badge {"ok" if k["sifat"] == "benefit" else "salah"}">{k["sifat"].capitalize()}</span>')]
+             for k in kriteria],
+            kiri={1}, bungkus={1},
+        )
 
     # ---------- LANGKAH 1 ----------
     with st.container(border=True):
@@ -265,17 +385,19 @@ def halaman_saw() -> None:
         st.subheader("Tentukan Bobot (W)")
         st.caption("Bobot ditulis dalam desimal. Syarat: W1 + W2 + … + Wn = 1 (100%).")
         if is_pemilik():
-            kolom = st.columns(len(kriteria))
             bobot_baru = {}
-            for kol, k in zip(kolom, kriteria):
-                bobot_baru[k["id_kriteria"]] = kol.number_input(
-                    k["kode_kriteria"], min_value=0.0, max_value=1.0, step=0.01,
-                    value=float(k["bobot"]), format="%.2f", key=f"bobot_{k['id_kriteria']}",
-                )
+            with st.container(key="bobot"):
+                kolom = st.columns(len(kriteria))
+                for kol, k in zip(kolom, kriteria):
+                    bobot_baru[k["id_kriteria"]] = kol.number_input(
+                        k["kode_kriteria"], min_value=0.0, max_value=1.0, step=0.05,
+                        value=float(k["bobot"]), format="%.2f", key=f"bobot_{k['id_kriteria']}",
+                    )
             total = sum(bobot_baru.values())
             ok = abs(total - 1) < SAW_TOLERANSI_BOBOT
-            st.markdown(f"Total = **{angka(total, 2)}** " + ("✅ Valid = 1" if ok else "❌ Belum = 1"))
-            if st.button("Simpan bobot", type="primary"):
+            html(f'Total = <b>{angka(total, 2)}</b> &nbsp;<span class="badge {"ok" if ok else "salah"}">'
+                 f'{"Valid = 1" if ok else "Belum = 1"}</span>')
+            if st.button("Simpan bobot", type="primary", use_container_width=True):
                 if not ok:
                     st.error(f"Bobot tidak disimpan: total bobot = {angka(total, 2)}. Total seluruh bobot wajib = 1 (100%).")
                 else:
@@ -286,9 +408,10 @@ def halaman_saw() -> None:
                     flash("sukses", "Bobot kriteria berhasil disimpan. Total bobot = 1.")
                     st.rerun()
         else:
-            tabel(pd.DataFrame([{"Bobot": "W", **{k["kode_kriteria"]: angka(k["bobot"], 2) for k in kriteria},
-                                 "Total": angka(saw["total_bobot"], 2)}]))
-            st.markdown("✅ Valid = 1" if saw["bobot_valid"] else "❌ Belum = 1")
+            tabel(["Bobot"] + kode + ["Total"],
+                  [["W"] + [angka(k["bobot"], 2) for k in kriteria] + [angka(saw["total_bobot"], 2)]])
+            html(f'<span class="badge {"ok" if saw["bobot_valid"] else "salah"}">'
+                 f'{"Valid = 1" if saw["bobot_valid"] else "Belum = 1"}</span>')
 
     if saw["pembagi"]:
         # ---------- LANGKAH 2 ----------
@@ -296,45 +419,38 @@ def halaman_saw() -> None:
             label_langkah("LANGKAH 2")
             st.subheader("Tentukan Benefit dan Cost")
             st.caption("Benefit memakai nilai terbesar (MAX) pada kolomnya, Cost memakai nilai terkecil (MIN).")
-            judul = {k["kode_kriteria"]: f"{k['kode_kriteria']} ({k['sifat']})" for k in kriteria}
-            rows = [
-                {"Alternatif": a["kode_alternatif"],
-                 **{judul[k["kode_kriteria"]]: angka_ringkas(nilai[a["id_pemasok"]][k["id_kriteria"]]) for k in kriteria}}
-                for a in alternatif
-            ]
-            rows.append({"Alternatif": "Pembagi", **{
-                judul[k["kode_kriteria"]]: f"{'MAX' if k['sifat'] == 'benefit' else 'MIN'} = {angka_ringkas(saw['pembagi'][k['id_kriteria']])}"
-                for k in kriteria}})
-            df2 = pd.DataFrame(rows)
-
-            def sorot(_):
-                gaya = pd.DataFrame("", index=df2.index, columns=df2.columns)
-                for i, a in enumerate(alternatif):
-                    for k in kriteria:
-                        if nilai[a["id_pemasok"]][k["id_kriteria"]] == saw["pembagi"][k["id_kriteria"]]:
-                            gaya.iloc[i, df2.columns.get_loc(judul[k["kode_kriteria"]])] = "background-color:#FFF4D6;font-weight:700"
-                gaya.iloc[-1, :] = "background-color:#F2A900;font-weight:700"
-                return gaya
-
-            tabel(df2.style.apply(sorot, axis=None))
+            kepala = ["Alt"] + [H(f"{escape(k['kode_kriteria'])}<small>{k['sifat']}</small>") for k in kriteria]
+            baris, sorot = [], set()
+            for j, a in enumerate(alternatif):
+                r = [a["kode_alternatif"]]
+                for i, k in enumerate(kriteria, start=1):
+                    x = nilai[a["id_pemasok"]][k["id_kriteria"]]
+                    if x == saw["pembagi"][k["id_kriteria"]]:
+                        sorot.add((j, i))
+                    r.append(angka_ringkas(x))
+                baris.append(r)
+            baris.append(["Pembagi"] + [
+                H(f"<small>{'MAX' if k['sifat'] == 'benefit' else 'MIN'}</small>{angka_ringkas(saw['pembagi'][k['id_kriteria']])}")
+                for k in kriteria])
+            tabel(kepala, baris, sorot=sorot, kelas_baris={len(baris) - 1: "pembagi"})
 
         # ---------- LANGKAH 3 ----------
         with st.container(border=True):
             label_langkah("LANGKAH 3")
             st.subheader("Normalisasi (R)")
-            c1, c2 = st.columns(2)
-            c1.latex(r"\text{Benefit: } R_{ij} = \frac{X_{ij}}{\max_i X_{ij}}")
-            c2.latex(r"\text{Cost: } R_{ij} = \frac{\min_i X_{ij}}{X_{ij}}")
-            rows = []
+            st.latex(r"\text{Benefit: } R_{ij} = \frac{X_{ij}}{\max_i X_{ij}}")
+            st.latex(r"\text{Cost: } R_{ij} = \frac{\min_i X_{ij}}{X_{ij}}")
+            baris = []
             for a in alternatif:
-                r = {"Alternatif": a["kode_alternatif"]}
+                r = [a["kode_alternatif"]]
                 for k in kriteria:
                     x = nilai[a["id_pemasok"]][k["id_kriteria"]]
                     p = saw["pembagi"][k["id_kriteria"]]
-                    pecahan = f"{angka_ringkas(x)}/{angka_ringkas(p)}" if k["sifat"] == "benefit" else f"{angka_ringkas(p)}/{angka_ringkas(x)}"
-                    r[k["kode_kriteria"]] = f"{angka(saw['normal'][a['id_pemasok']][k['id_kriteria']])}  ({pecahan})"
-                rows.append(r)
-            tabel(pd.DataFrame(rows))
+                    pecahan = (f"{angka_ringkas(x)}/{angka_ringkas(p)}" if k["sifat"] == "benefit"
+                               else f"{angka_ringkas(p)}/{angka_ringkas(x)}")
+                    r.append(H(f"{angka(saw['normal'][a['id_pemasok']][k['id_kriteria']])}<small>{escape(pecahan)}</small>"))
+                baris.append(r)
+            tabel(["Alt"] + kode, baris)
 
     if saw["skor"]:
         # ---------- LANGKAH 4 ----------
@@ -342,44 +458,41 @@ def halaman_saw() -> None:
             label_langkah("LANGKAH 4")
             st.subheader("Perangkingan Tabel (1)")
             st.caption("Setiap nilai normalisasi dikalikan bobot kriterianya: Rij × Wj.")
-            tabel(pd.DataFrame([
-                {"Alternatif": a["kode_alternatif"],
-                 **{f"{k['kode_kriteria']} × {angka(k['bobot'], 2)}": angka(saw["terbobot"][a["id_pemasok"]][k["id_kriteria"]]) for k in kriteria}}
-                for a in alternatif
-            ]))
+            tabel(
+                ["Alt"] + [H(f"{escape(k['kode_kriteria'])}<small>× {angka(k['bobot'], 2)}</small>") for k in kriteria],
+                [[a["kode_alternatif"]] + [angka(saw["terbobot"][a["id_pemasok"]][k["id_kriteria"]]) for k in kriteria]
+                 for a in alternatif],
+            )
 
         # ---------- LANGKAH 5 ----------
         with st.container(border=True):
             label_langkah("LANGKAH 5")
             st.subheader("Perangkingan Tabel (2)")
             st.latex(r"V_i = \sum_{j=1}^{n} R_{ij} \times W_j")
-            tabel(pd.DataFrame([
-                {"Alternatif": a["kode_alternatif"],
-                 **{k["kode_kriteria"]: angka(saw["terbobot"][a["id_pemasok"]][k["id_kriteria"]]) for k in kriteria},
-                 "Hasil": angka(saw["skor"][a["id_pemasok"]])}
-                for a in alternatif
-            ]))
+            tabel(
+                ["Alt"] + kode + ["Hasil"],
+                [[a["kode_alternatif"]]
+                 + [angka(saw["terbobot"][a["id_pemasok"]][k["id_kriteria"]]) for k in kriteria]
+                 + [H(f"<b>{angka(saw['skor'][a['id_pemasok']])}</b>")]
+                 for a in alternatif],
+            )
 
             st.markdown("**Peringkat Pemasok Terbaik**")
             urut = sorted(alternatif, key=lambda a: saw["peringkat"][a["id_pemasok"]])
             tabel(
-                pd.DataFrame([
-                    {"Peringkat": saw["peringkat"][a["id_pemasok"]], "Alternatif": a["kode_alternatif"],
-                     "Nama Pemasok": a["nama_pemasok"], "Hasil (V)": angka(saw["skor"][a["id_pemasok"]]),
-                     "Grafik": round(saw["skor"][a["id_pemasok"]], 4)}
-                    for a in urut
-                ]),
-                column_config={"Grafik": st.column_config.ProgressColumn("Grafik", min_value=0, max_value=1, format="%.4f")},
+                ["#", "Pemasok", "Hasil (V)"],
+                [[saw["peringkat"][a["id_pemasok"]],
+                  H(f"<b>{escape(a['kode_alternatif'])}</b> · {escape(a['nama_pemasok'])}"),
+                  bar(saw["skor"][a["id_pemasok"]], angka(saw["skor"][a["id_pemasok"]]))]
+                 for a in urut],
+                kiri={1}, bungkus={1},
+                kelas_baris={0: "terbaik"},
             )
 
 
 # ----------------------------------------------------------------------
 # Halaman: Naive Bayes
 # ----------------------------------------------------------------------
-def badge(kelas: str) -> str:
-    return ("🟠 " if "Cepat" in kelas else "🔵 ") + kelas
-
-
 def halaman_nb() -> None:
     tampil_flash()
     dataset = db.semua(
@@ -397,7 +510,7 @@ def halaman_nb() -> None:
     saran = {"momentum_waktu": saran_momentum, "sisa_stok": saran_stok}
 
     jumlah_kelas = {k: sum(1 for d in dataset if d["kelas_restok"] == k) for k in NB_KELAS}
-    st.title("Prediksi Jadwal Restok — Naive Bayes")
+    st.title("Prediksi Restok — Naive Bayes")
     st.caption(
         f"Categorical Naive Bayes dengan Laplace Smoothing (α = 1) dari {len(dataset)} data latih "
         f"({jumlah_kelas['Restok Cepat (Ramai)']} Ramai, {jumlah_kelas['Restok Normal (Sunyi)']} Sunyi)."
@@ -421,15 +534,15 @@ def halaman_nb() -> None:
                     )
                     if nama == "sisa_stok":
                         st.caption(
-                            f"Stok telur ayam saat ini {angka(stok_ayam[0] // 30, 0)} baki dari "
+                            f"Stok ayam {angka(stok_ayam[0] // 30, 0)} dari "
                             f"{angka(stok_ayam[1] // 30, 0)} baki ({persen(rasio_stok, 1)}) → **{saran_stok}**"
                         )
                     elif nama == "momentum_waktu":
-                        st.caption(f'Hari ini: {saran_momentum}. Pilih "Menjelang Hari Raya" bila mendekati hari raya.')
-            hitung = st.form_submit_button("Hitung prediksi", type="primary")
+                        st.caption(f"Hari ini: {saran_momentum}. Pilih \"Menjelang Hari Raya\" bila mendekati hari raya.")
+            hitung = st.form_submit_button("Hitung prediksi", type="primary", use_container_width=True)
         if hitung:
             st.session_state["nb_input"] = dict(masukan)
-        if st.session_state.get("nb_input") and st.button("Reset"):
+        if st.session_state.get("nb_input") and st.button("Reset", use_container_width=True):
             st.session_state.pop("nb_input", None)
             for nama in NB_ATRIBUT:
                 st.session_state.pop(f"in_{nama}", None)
@@ -450,73 +563,72 @@ def halaman_nb() -> None:
 def tampil_hasil_nb(nb: dict, masukan: dict) -> None:
     menang = nb["keputusan"]
     kelas_list = list(NB_KELAS)
-    saran_html = "".join(f"<li>{s}</li>" for s in NB_REKOMENDASI[menang])
-    st.markdown(
+    saran_html = "".join(f"<li>{escape(s)}</li>" for s in NB_REKOMENDASI[menang])
+    html(
         f'<div class="hasil"><div class="lbl">Keputusan jadwal restok</div>'
-        f'<div class="nil">{menang}</div>'
+        f'<div class="nil">{escape(menang)}</div>'
         f'Tingkat keyakinan relatif <b>{persen(nb["keyakinan"][menang])}</b> '
-        f'(V<sub>NB</sub> = {nb_angka(nb["posterior"][menang])}).<ul>{saran_html}</ul></div>',
-        unsafe_allow_html=True,
+        f'(V<sub>NB</sub> = {nb_angka(nb["posterior"][menang])}).<ul>{saran_html}</ul></div>'
     )
 
     with st.container(border=True):
         label_langkah("LANGKAH 1")
         st.subheader("Prior Probability")
         st.latex(r"P(C_j) = \frac{N(C_j)}{N_{total}}")
-        tabel(pd.DataFrame([
-            {"Kelas": NB_KELAS[k], "Keterangan": badge(k), "N(Cj)": pr["n"], "N total": nb["n_total"],
-             "P(Cj)": f"{pr['n']}/{nb['n_total']} = {nb_angka(pr['p'], 4)}"}
-            for k, pr in nb["prior"].items()
-        ]))
+        tabel(
+            ["Kelas", "Keterangan", "P(Cj)"],
+            [[NB_KELAS[k], badge(k), H(f"<b>{nb_angka(pr['p'], 4)}</b><small>{pr['n']}/{nb['n_total']}</small>")]
+             for k, pr in nb["prior"].items()],
+            kiri={1},
+        )
 
     with st.container(border=True):
         label_langkah("LANGKAH 2")
-        st.subheader("Conditional Probability (Likelihood + Laplace Smoothing)")
-        st.latex(r"P(X_i = x_i \mid C_j) = \frac{\text{count}(X_i = x_i \wedge C_j) + 1}{N(C_j) + k_i}")
+        st.subheader("Likelihood + Laplace Smoothing")
+        st.latex(r"P(x_i \mid C_j) = \frac{\text{count}(x_i \wedge C_j) + 1}{N(C_j) + k_i}")
         st.caption("ki = jumlah nilai unik atribut ke-i. Penambahan +1 mencegah probabilitas nol (zero-frequency).")
         st.markdown("**Likelihood untuk input yang dipilih**")
-        rows = []
+        baris = []
         for nama, atr in NB_ATRIBUT.items():
-            r = {"Atribut": atr["kode"], "Nilai input": f"{atr['label']} = {masukan[nama]}", "ki": len(atr["nilai"])}
+            r = [atr["kode"], H(f"{escape(masukan[nama])}<small>{escape(atr['label'])} · k={len(atr['nilai'])}</small>")]
             for k in kelas_list:
                 l = nb["likelihood"][nama][k]
-                r[f"{NB_KELAS[k]} · {k}"] = f"({l['count']} + 1) / ({l['n']} + {l['k']}) = {nb_angka(l['p'], 4)}"
-            rows.append(r)
-        tabel(pd.DataFrame(rows))
+                r.append(H(f"<b>{nb_angka(l['p'], 4)}</b><small>({l['count']}+1)/({l['n']}+{l['k']})</small>"))
+            baris.append(r)
+        tabel(["Atr", "Nilai input"] + [f"P(x|{NB_KELAS[k]})" for k in kelas_list], baris, kiri={1})
+        st.caption("C1 = Restok Cepat (Ramai) · C2 = Restok Normal (Sunyi)")
 
-        with st.expander("Tampilkan tabel probabilitas lengkap semua nilai atribut"):
+        with st.expander("Tabel probabilitas lengkap semua nilai atribut"):
             for nama, atr in NB_ATRIBUT.items():
                 st.markdown(f"**{atr['kode']} · {atr['label']} (k = {len(atr['nilai'])})**")
-                rows = []
-                for v in atr["nilai"]:
-                    r = {"Nilai": ("▶ " if masukan[nama] == v else "") + v}
+                baris, terpilih = [], {}
+                for j, v in enumerate(atr["nilai"]):
+                    if masukan[nama] == v:
+                        terpilih[j] = "terbaik"
+                    r = [v]
                     for k in kelas_list:
                         sel = nb["tabel"][nama][v][k]
-                        r[f"count | {NB_KELAS[k]}"] = sel["count"]
-                        r[f"P(x | {NB_KELAS[k]})"] = f"({sel['count']}+1)/({sel['n']}+{sel['k']}) = {nb_angka(sel['p'], 4)}"
-                    rows.append(r)
-                tabel(pd.DataFrame(rows))
+                        r.append(H(f"{nb_angka(sel['p'], 4)}<small>({sel['count']}+1)/({sel['n']}+{sel['k']})</small>"))
+                    baris.append(r)
+                tabel(["Nilai"] + [f"P(x|{NB_KELAS[k]})" for k in kelas_list], baris, kelas_baris=terpilih)
 
     with st.container(border=True):
         label_langkah("LANGKAH 3")
         st.subheader("Posterior Probability")
-        st.latex(r"V_{NB}(C_j) = P(C_j) \times \prod_{i=1}^{4} P(X_i = x_i \mid C_j)")
-        rows = []
+        st.latex(r"V_{NB}(C_j) = P(C_j) \times \prod_{i=1}^{4} P(x_i \mid C_j)")
+        baris = []
         for k in kelas_list:
             faktor = [nb_angka(nb["prior"][k]["p"], 4)] + [nb_angka(nb["likelihood"][n][k]["p"], 4) for n in NB_ATRIBUT]
-            rows.append({"Kelas": ("🏆 " if k == menang else "") + badge(k), "Perhitungan": " × ".join(faktor),
-                         "V_NB": nb_angka(nb["posterior"][k], 6)})
-        tabel(pd.DataFrame(rows))
+            baris.append([NB_KELAS[k], H(f"<b>{nb_angka(nb['posterior'][k], 6)}</b><small>{' × '.join(faktor)}</small>")])
+        tabel(["Kelas", "V_NB = P(Cj) × Π P(xi|Cj)"], baris, kiri={1}, bungkus={1},
+              kelas_baris={kelas_list.index(menang): "terbaik"})
 
     with st.container(border=True):
         label_langkah("LANGKAH 4")
         st.subheader("Keputusan Akhir")
         st.latex(r"\text{Keyakinan}(C_j) = \frac{V_{NB}(C_j)}{\sum V_{NB}} \times 100\%")
-        kol = st.columns(2)
-        for c, k in zip(kol, kelas_list):
-            with c:
-                st.metric(f"{NB_KELAS[k]} · {k}", persen(nb["keyakinan"][k]))
-                st.progress(min(1.0, nb["keyakinan"][k]))
+        html('<div class="stat-grid">' + "".join(
+            stat(f"{NB_KELAS[k]} · {k}", persen(nb["keyakinan"][k])) for k in kelas_list) + "</div>")
         st.caption(f"Karena V_NB({menang}) lebih besar, sistem memilih kelas **{menang}**.")
 
 
@@ -543,7 +655,7 @@ def tampil_data_latih(dataset: list[dict], nilai_form: dict, keputusan: str | No
                 format_func=lambda k: f"{NB_KELAS[k]} · {k}",
             )
             keterangan = st.text_input("Keterangan", max_chars=255, placeholder="contoh: banyak pesanan kue")
-            simpan = st.form_submit_button("Simpan data latih", type="primary")
+            simpan = st.form_submit_button("Simpan data latih", type="primary", use_container_width=True)
         if simpan:
             db.ubah(
                 "INSERT INTO dataset_naive_bayes (tanggal_periode, momentum_waktu, tren_harga, sisa_stok,"
@@ -556,14 +668,17 @@ def tampil_data_latih(dataset: list[dict], nilai_form: dict, keputusan: str | No
             st.rerun()
 
         with st.expander(f"Lihat seluruh data latih ({len(dataset)} baris)"):
-            tabel(pd.DataFrame([
-                {"No": i + 1, "ID": d["id_data"],
-                 "Tanggal": datetime.strptime(d["tanggal_periode"], "%Y-%m-%d").strftime("%d-%m-%Y"),
-                 "X1 Momentum": d["momentum_waktu"], "X2 Tren Harga": d["tren_harga"],
-                 "X3 Sisa Stok": d["sisa_stok"], "X4 Pesanan": d["pesanan_langganan"],
-                 "Kelas": badge(d["kelas_restok"]), "Sumber": d["sumber_data"], "Keterangan": d["keterangan"] or ""}
-                for i, d in enumerate(dataset)
-            ]))
+            tabel(
+                ["No", "Tanggal", "X1", "X2", "X3", "X4", "Kelas", "Keterangan"],
+                [[i + 1,
+                  datetime.strptime(d["tanggal_periode"], "%Y-%m-%d").strftime("%d-%m-%Y"),
+                  d["momentum_waktu"], d["tren_harga"], d["sisa_stok"], d["pesanan_langganan"],
+                  badge(d["kelas_restok"]),
+                  H(f"{escape(d['keterangan'] or '')}<small>ID {d['id_data']} · {escape(d['sumber_data'])}</small>")]
+                 for i, d in enumerate(dataset)],
+                kiri={2, 3, 4, 5, 7}, bungkus={7},
+            )
+            st.caption("X1 Momentum · X2 Tren Harga · X3 Sisa Stok · X4 Pesanan Langganan")
             if is_pemilik() and dataset:
                 st.markdown("**Hapus data latih** (khusus pemilik)")
                 pilihan = {
@@ -572,7 +687,7 @@ def tampil_data_latih(dataset: list[dict], nilai_form: dict, keputusan: str | No
                 }
                 id_hapus = st.selectbox("Pilih data", list(pilihan), format_func=pilihan.get, key="pilih_hapus")
                 yakin = st.checkbox("Saya yakin ingin menghapus data ini", key="yakin_hapus")
-                if st.button("Hapus", disabled=not yakin):
+                if st.button("Hapus", disabled=not yakin, use_container_width=True):
                     db.ubah("DELETE FROM dataset_naive_bayes WHERE id_data = ?", (int(id_hapus),))
                     flash("sukses", "Data latih berhasil dihapus.")
                     st.session_state.pop("yakin_hapus", None)
@@ -582,33 +697,35 @@ def tampil_data_latih(dataset: list[dict], nilai_form: dict, keputusan: str | No
 # ----------------------------------------------------------------------
 # Navigasi
 # ----------------------------------------------------------------------
-def keluar() -> None:
-    st.session_state.clear()
-    st.rerun()
-
-
-def wajib_login(fungsi):
+def wajib_login(fungsi, kunci: str):
     """Tampilkan form login bila belum masuk; setelah login tetap di halaman yang diminta."""
     @functools.wraps(fungsi)
     def bungkus():
         if pengguna():
+            menu_atas(kunci)
             fungsi()
+            st.caption(f"© {datetime.now(WITA).year} Kios Telur Kartini · Modul SPK SAW & Naive Bayes")
         else:
             halaman_login()
     return bungkus
 
 
-HAL_DASH = st.Page(wajib_login(halaman_dashboard), title="Dashboard SPK", icon="🏠", url_path="dashboard", default=True)
-HAL_SAW = st.Page(wajib_login(halaman_saw), title="Pemilihan Pemasok (SAW)", icon="📊", url_path="saw")
-HAL_NB = st.Page(wajib_login(halaman_nb), title="Prediksi Restok (Naive Bayes)", icon="📈", url_path="naive_bayes")
+def menu_atas(aktif: str) -> None:
+    """Menu yang selalu terlihat di atas (tidak tersembunyi di sidebar saat dibuka di HP)."""
+    with st.container(key="nav"):
+        html(f'<p class="nav-user">🥚 <b>Kios Telur Kartini</b> · {escape(pengguna()["nama_lengkap"])}</p>')
+        kolom = st.columns([1.15, 0.6, 1.2, 0.85])
+        for kol, (kunci, hal, label) in zip(kolom, [("dash", HAL_DASH, "Dashboard"), ("saw", HAL_SAW, "SAW"),
+                                                  ("nb", HAL_NB, "Naive Bayes")]):
+            with kol.container(key=f"nav_{kunci}_{'on' if kunci == aktif else 'off'}"):
+                st.page_link(hal, label=label)
+        if kolom[3].button("Keluar", key="keluar", use_container_width=True):
+            st.session_state.clear()
+            st.rerun()
 
-if not pengguna():
-    st.navigation([HAL_DASH, HAL_SAW, HAL_NB], position="hidden").run()
-else:
-    with st.sidebar:
-        st.markdown("### 🥚 Kios Telur Kartini")
-        st.caption(f"{pengguna()['nama_lengkap']} · {pengguna()['peran'].capitalize()}")
-        if st.button("Keluar", use_container_width=True):
-            keluar()
-    st.navigation([HAL_DASH, HAL_SAW, HAL_NB]).run()
-    st.caption(f"© {datetime.now(WITA).year} Kios Telur Kartini · Modul SPK SAW & Naive Bayes")
+
+HAL_DASH = st.Page(wajib_login(halaman_dashboard, "dash"), title="Dashboard SPK", url_path="dashboard", default=True)
+HAL_SAW = st.Page(wajib_login(halaman_saw, "saw"), title="Pemilihan Pemasok (SAW)", url_path="saw")
+HAL_NB = st.Page(wajib_login(halaman_nb, "nb"), title="Prediksi Restok (Naive Bayes)", url_path="naive_bayes")
+
+st.navigation([HAL_DASH, HAL_SAW, HAL_NB], position="hidden").run()
